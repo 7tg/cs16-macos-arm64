@@ -31,6 +31,9 @@ mkdir -p "$DEPS" "$PAYLOAD"
 # --- SDL3, built for the deployment target (Homebrew's requires the build host's macOS) ---
 if [ ! -f "$DEPS/lib/libSDL3.0.dylib" ]; then
   [ -d "$SRC/SDL3" ] || git clone --depth 1 --branch "release-$SDL3_VER" https://github.com/libsdl-org/SDL.git "$SRC/SDL3"
+  for p in "$ROOT"/patches/SDL3-*.patch; do
+    git -C "$SRC/SDL3" apply --reverse --check "$p" 2>/dev/null || git -C "$SRC/SDL3" apply "$p"
+  done
   cmake -S "$SRC/SDL3" -B "$SRC/SDL3/build-dist" -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET -DCMAKE_INSTALL_PREFIX="$DEPS" \
     -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF
