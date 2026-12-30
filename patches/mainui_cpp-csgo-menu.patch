@@ -1,5 +1,5 @@
 diff --git a/BaseMenu.cpp b/BaseMenu.cpp
-index 1350664..03b54e1 100755
+index 1350664..9003ed6 100755
 --- a/BaseMenu.cpp
 +++ b/BaseMenu.cpp
 @@ -59,13 +59,13 @@ const char	*uiSounds[] = {
@@ -32,7 +32,20 @@ index 1350664..03b54e1 100755
  	}
  
  	modulate = color;
-@@ -1189,7 +1189,7 @@ void UI_Init( void )
+@@ -1169,6 +1169,12 @@ void UI_Init( void )
+ 	// autofill ammo after bought weapon
+ 	EngFuncs::CvarRegister( "ui_cs_autofill", "0", FCVAR_ARCHIVE );
+ 
++	// main menu background; registered here so config.cfg can restore them
++	EngFuncs::CvarRegister( "ui_bg_enable", "1", FCVAR_ARCHIVE );
++	EngFuncs::CvarRegister( "ui_bg_map", "de_dust2", FCVAR_ARCHIVE );
++	EngFuncs::CvarRegister( "ui_bg_model", "gign", FCVAR_ARCHIVE );
++	EngFuncs::CvarRegister( "ui_bg_weapon", "m4a1", FCVAR_ARCHIVE );
++
+ 	for( CMenuEntry *entry = s_pEntries; entry; entry = entry->m_pNext )
+ 	{
+ 		if( entry->m_szCommand && entry->m_pfnShow )
+@@ -1189,7 +1195,7 @@ void UI_Init( void )
  
  	gMenu.m_gameinfo = *gi;
  
@@ -114,10 +127,10 @@ index d602be0..3154bea 100644
  
  	if( iFlags & QMF_GRAYED )
 diff --git a/controls/Framework.cpp b/controls/Framework.cpp
-index 12d2a29..6a71c25 100644
+index 12d2a29..cce55e1 100644
 --- a/controls/Framework.cpp
 +++ b/controls/Framework.cpp
-@@ -43,41 +43,104 @@ void CMenuFramework::Show()
+@@ -43,41 +43,120 @@ void CMenuFramework::Show()
  	BaseClass::Show();
  }
  
@@ -127,7 +140,8 @@ index 12d2a29..6a71c25 100644
 +	       !strcmp( n, "CMenuControls" ) || !strcmp( n, "CAdvancedControls" ) ||
 +	       !strcmp( n, "CMenuAudio" ) || !strcmp( n, "CMenuVideo" ) ||
 +	       !strcmp( n, "CMenuVidModes" ) || !strcmp( n, "CMenuVidOptions" ) ||
-+	       !strcmp( n, "CMenuGameOptions" ) || !strcmp( n, "CMenuCrosshair" );
++	       !strcmp( n, "CMenuGameOptions" ) || !strcmp( n, "CMenuCrosshair" ) ||
++	       !strcmp( n, "CMenuGamePad" );
 +}
 +
 +static int GetSettingsTabIndex( const char *n )
@@ -139,12 +153,26 @@ index 12d2a29..6a71c25 100644
 +	if( !strcmp( n, "CMenuVidModes" ) || !strcmp( n, "CMenuVideo" ) ) return 4;
 +	if( !strcmp( n, "CMenuVidOptions" ) ) return 5;
 +	if( !strcmp( n, "CMenuGameOptions" ) ) return 6;
++	if( !strcmp( n, "CMenuGamePad" ) ) return 7;
 +	return 0;
 +}
 +
-+static const char *g_vguiSettingsTabs[7] = {
-+	"Multiplayer", "Keyboard", "Mouse", "Audio", "Video", "Quality", "Network"
++#define SETTINGS_TABS 8
++
++static const char *g_vguiSettingsTabs[SETTINGS_TABS] = {
++	"GameUI_Multiplayer", "GameUI_Keyboard", "Mouse", "GameUI_Audio", "GameUI_Video", "Quality", "Network", "Gamepad"
 +};
++
++// shared by drawing and hit testing, so they can't drift apart
++static void GetSettingsTabRect( int tab, Point &pt, Size &sz )
++{
++	const float sx = uiStatic.scaleX, sy = uiStatic.scaleY;
++
++	pt.x = (int)( ( uiStatic.xOffset + 62 + tab * 112 ) * sx );
++	pt.y = (int)( ( uiStatic.yOffset + 90 ) * sy );
++	sz.w = (int)( 110 * sx );
++	sz.h = (int)( 30 * sy );
++}
 +
 +static void DrawVguiBevelBox( int x, int y, int w, int h, unsigned int bg, bool inset )
 +{
@@ -192,19 +220,20 @@ index 12d2a29..6a71c25 100644
 +		if( IsSettingsTabMenu( szName ) )
 +		{
 +			const int activeTab = GetSettingsTabIndex( szName );
-+			const int tabY = wy + (int)( 38 * sy );
-+			const int tabW = (int)( 114 * sx );
-+			const int tabH = (int)( 30 * sy );
-+			for( int t = 0; t < 7; t++ )
++			for( int t = 0; t < SETTINGS_TABS; t++ )
 +			{
-+				int tx = ix + t * ( tabW + (int)( 2 * sx ) );
++				Point tabPt;
++				Size tabSz;
++				GetSettingsTabRect( t, tabPt, tabSz );
++
++				const int tx = tabPt.x, tabW = tabSz.w;
 +				bool sel = ( t == activeTab );
-+				int ty = sel ? ( tabY - (int)( 2 * sy ) ) : tabY;
-+				int th = sel ? ( tabH + (int)( 3 * sy ) ) : tabH;
-+				bool hov = UI_CursorInRect( Point( tx, ty ), Size( tabW, th ) );
++				int ty = sel ? ( tabPt.y - (int)( 2 * sy ) ) : tabPt.y;
++				int th = sel ? ( tabSz.h + (int)( 3 * sy ) ) : tabSz.h;
++				bool hov = UI_CursorInRect( tabPt, tabSz );
 +				DrawVguiBevelBox( tx, ty, tabW, th, sel ? 0xF8484C52 : ( hov ? 0xF442464B : 0xF435383C ), false );
 +				UI_DrawString( uiStatic.hDefaultFont, Point( tx + (int)( 10 * sx ), ty ), Size( tabW - (int)( 16 * sx ), th ),
-+					g_vguiSettingsTabs[t], sel ? 0xFFFFFFFF : ( hov ? 0xFFFF9B14 : 0xFFC8CDD2 ),
++					L( g_vguiSettingsTabs[t] ), sel ? 0xFFFFFFFF : ( hov ? 0xFFFF9B14 : 0xFFC8CDD2 ),
 +					(int)( 15 * sy ), QM_LEFT, ETF_NOSIZELIMIT | ETF_FORCECOL );
 +			}
 +		}
@@ -244,7 +273,7 @@ index 12d2a29..6a71c25 100644
  }
  
  void CMenuFramework::Hide()
-@@ -113,11 +176,12 @@ CMenuPicButton * CMenuFramework::AddButton(const char *szName, const char *szSta
+@@ -113,11 +192,12 @@ CMenuPicButton * CMenuFramework::AddButton(const char *szName, const char *szSta
  
  	CMenuPicButton *btn = new CMenuPicButton();
  
@@ -259,7 +288,7 @@ index 12d2a29..6a71c25 100644
  	AddItem( btn );
  
  	m_apBtns[m_iBtnsNum++] = btn;
-@@ -135,11 +199,12 @@ CMenuPicButton * CMenuFramework::AddButton( const char *szName, const char *szSt
+@@ -135,11 +215,12 @@ CMenuPicButton * CMenuFramework::AddButton( const char *szName, const char *szSt
  
  	CMenuPicButton *btn = new CMenuPicButton();
  
@@ -274,7 +303,7 @@ index 12d2a29..6a71c25 100644
  	AddItem( btn );
  
  	m_apBtns[m_iBtnsNum++] = btn;
-@@ -154,12 +219,67 @@ void CMenuFramework::RealignButtons( void )
+@@ -154,12 +235,67 @@ void CMenuFramework::RealignButtons( void )
  		if( !m_apBtns[i]->IsVisible())
  			continue;
  
@@ -306,15 +335,14 @@ index 12d2a29..6a71c25 100644
 +
 +		if( IsSettingsTabMenu( szName ) )
 +		{
-+			const int ix = wx + (int)( 14 * sx );
-+			const int tabY = wy + (int)( 36 * sy );
-+			const int tabW = (int)( 118 * sx );
-+			const int tabH = (int)( 34 * sy );
 +			const int activeTab = GetSettingsTabIndex( szName );
-+			for( int t = 0; t < 7; t++ )
++			for( int t = 0; t < SETTINGS_TABS; t++ )
 +			{
-+				int tx = ix + t * ( tabW + (int)( 2 * sx ) );
-+				if( UI_CursorInRect( Point( tx, tabY - 2 ), Size( tabW, tabH ) ) )
++				Point tabPt;
++				Size tabSz;
++				GetSettingsTabRect( t, tabPt, tabSz );
++
++				if( UI_CursorInRect( tabPt, tabSz ) )
 +				{
 +					if( t != activeTab )
 +					{
@@ -328,6 +356,7 @@ index 12d2a29..6a71c25 100644
 +						case 4: UI_VidModes_Menu(); break;
 +						case 5: UI_VidOptions_Menu(); break;
 +						case 6: UI_GameOptions_Menu(); break;
++						case 7: UI_GamePad_Menu(); break;
 +						}
 +						oldMenu->DisableTransition();
 +						SetBits( oldMenu->iFlags, QMF_CLOSING );
@@ -343,7 +372,7 @@ index 12d2a29..6a71c25 100644
  bool CMenuFramework::KeyDown( int key )
  {
  	bool b = BaseClass::KeyDown( key );
-@@ -183,7 +303,7 @@ void CMenuFramework::PrepareBannerAnimation( EAnimation direction, CMenuPicButto
+@@ -183,7 +319,7 @@ void CMenuFramework::PrepareBannerAnimation( EAnimation direction, CMenuPicButto
  	if( banner.Parent() != this )
  		return;
  
@@ -352,7 +381,7 @@ index 12d2a29..6a71c25 100644
  	if( initiator )
  	{
  		bannerRects[0].pt = initiator->GetRenderPosition();
-@@ -231,24 +351,21 @@ void CMenuFramework::CMenuBannerBitmap::SetPicture(const char *pic)
+@@ -231,24 +367,21 @@ void CMenuFramework::CMenuBannerBitmap::SetPicture(const char *pic)
  
  void CMenuFramework::CMenuBannerBitmap::Draw( Point pt, Size sz )
  {
@@ -379,11 +408,11 @@ index 12d2a29..6a71c25 100644
 +		return;
 +
 +	const char *pn = pParent->szName;
-+	const char *title = "OPTIONS";
++	const char *title = L( "GameUI_Options" );
 +	if( !strcmp( pn, "CMenuServerBrowser" ) || !strcmp( pn, "CMenuMultiplayer" ) )
-+		title = "SERVERS";
++		title = L( "GameUI_Multiplayer" );
 +	else if( !strcmp( pn, "CMenuCreateGame" ) )
-+		title = "CREATE SERVER";
++		title = L( "GameUI_GameMenu_CreateServer" );
 +
 +	const float sx = uiStatic.scaleX, sy = uiStatic.scaleY;
 +	Point headerPt( (int)( ( uiStatic.xOffset + 62 ) * sx ), (int)( ( uiStatic.yOffset + 60 ) * sy ) );
@@ -821,10 +850,71 @@ index 6760f6a..8c150a3 100644
  enum EFontSizes
  {
 diff --git a/menus/AdvancedControls.cpp b/menus/AdvancedControls.cpp
-index 3424ce3..a2748ce 100644
+index 3424ce3..63bac1e 100644
 --- a/menus/AdvancedControls.cpp
 +++ b/menus/AdvancedControls.cpp
-@@ -146,60 +146,40 @@ void CAdvancedControls::_Init( void )
+@@ -34,17 +34,20 @@ public:
+ 	typedef CMenuFramework BaseClass;
+ 	CAdvancedControls() : CMenuFramework("CAdvancedControls") { }
+ 
++	void Show() override;
+ 	void ToggleLookCheckboxes( bool write );
+ 
+ private:
+ 	void _Init( void ) override;
+ 	void _VidInit( void ) override;
+ 	void SaveAndPopMenu() override;
++	void Cancel();
+ 
+ 	void GetConfig( void );
+ 	void PitchInvert( void );
+ 
+ 	CMenuPicButton done, inputDev;
++	bool oldInvertMouse, oldMouseLook;
+ 
+ 	CMenuCheckBox	crosshair;
+ 	CMenuCheckBox	invertMouse;
+@@ -66,8 +69,7 @@ void CAdvancedControls::GetConfig( )
+ {
+ 	kbutton_t	*mlook;
+ 
+-	if( EngFuncs::GetCvarFloat( "m_pitch" ) < 0 )
+-		invertMouse.bChecked = true;
++	invertMouse.bChecked = EngFuncs::GetCvarFloat( "m_pitch" ) < 0;
+ 
+ 	mlook = (kbutton_t *)EngFuncs::KEY_GetState( "in_mlook" );
+ 	if( mlook )
+@@ -137,6 +139,29 @@ void CAdvancedControls::SaveAndPopMenu()
+ 	CMenuFramework::SaveAndPopMenu();
+ }
+ 
++void CAdvancedControls::Show()
++{
++	CMenuFramework::Show();
++
++	oldInvertMouse = invertMouse.bChecked;
++	oldMouseLook = mouseLook.bChecked;
++}
++
++// these two are applied as soon as they are clicked, so put the old values back
++void CAdvancedControls::Cancel()
++{
++	invertMouse.bChecked = oldInvertMouse;
++	PitchInvert();
++
++	if( mouseLook.bChecked != oldMouseLook )
++	{
++		mouseLook.bChecked = oldMouseLook;
++		ToggleLookCheckboxes( true );
++	}
++
++	Hide();
++}
++
+ /*
+ =================
+ UI_AdvControls_Init
+@@ -146,59 +171,48 @@ void CAdvancedControls::_Init( void )
  {
  	banner.SetPicture( ART_BANNER );
  
@@ -837,8 +927,8 @@ index 3424ce3..a2748ce 100644
 -	crosshair.iFlags |= QMF_NOTIFY;
 -	crosshair.SetCoord( 72, 260 );
 +	AddItem( banner );
-+	AddButton( "OK", nullptr, PC_OK, VoidCb( &CAdvancedControls::SaveAndPopMenu ) );
-+	AddButton( "Cancel", nullptr, PC_CANCEL, VoidCb( &CAdvancedControls::Hide ) );
++	AddButton( L( "GameUI_OK" ), nullptr, PC_OK, VoidCb( &CAdvancedControls::SaveAndPopMenu ) );
++	AddButton( L( "GameUI_Cancel" ), nullptr, PC_CANCEL, VoidCb( &CAdvancedControls::Cancel ) );
  
 -	invertMouse.SetNameAndStatus( L( "GameUI_ReverseMouse" ), L( "GameUI_ReverseMouseLabel" ) );
 -	invertMouse.iFlags |= QMF_NOTIFY;
@@ -846,38 +936,35 @@ index 3424ce3..a2748ce 100644
  	invertMouse.onChanged = VoidCb( &CAdvancedControls::PitchInvert );
 -	invertMouse.SetCoord( 72, 310 );
 +	invertMouse.SetCoord( 100, 160 );
++
++	lookFilter.SetNameAndStatus( L( "GameUI_MouseFilter" ), NULL );
++	lookFilter.SetCoord( 100, 210 );
  
 -	mouseLook.SetNameAndStatus( L( "GameUI_MouseLook" ), L( "GameUI_MouseLookLabel" ) );
 -	mouseLook.iFlags |= QMF_NOTIFY;
-+	lookFilter.SetNameAndStatus( L( "GameUI_MouseFilter" ), NULL );
-+	lookFilter.SetCoord( 100, 210 );
-+
 +	mouseLook.SetNameAndStatus( L( "GameUI_MouseLook" ), NULL );
  	SET_EVENT( mouseLook.onChanged,
  		((CAdvancedControls*)pSelf->Parent())->ToggleLookCheckboxes( true ) );
 -	mouseLook.SetCoord( 72, 360 );
 +	mouseLook.SetCoord( 100, 260 );
-+
-+	lookSpring.SetNameAndStatus( L( "Look spring" ), NULL );
-+	lookSpring.SetCoord( 100, 310 );
  
 -	lookSpring.SetNameAndStatus( L( "Look spring" ), L( "Causes the screen to 'spring' back to looking straight ahead when you move forward" ) );
 -	lookSpring.iFlags |= QMF_NOTIFY;
 -	lookSpring.SetCoord( 72, 410 );
-+	lookStrafe.SetNameAndStatus( L( "Look strafe" ), NULL );
-+	lookStrafe.SetCoord( 100, 360 );
++	lookSpring.SetNameAndStatus( L( "Look spring" ), NULL );
++	lookSpring.SetCoord( 100, 310 );
  
 -	lookStrafe.SetNameAndStatus( L( "Look strafe" ), L( "In combination with your mouse look modifier, causes left-right movements to strafe instead of turn" ) );
 -	lookStrafe.iFlags |= QMF_NOTIFY;
 -	lookStrafe.SetCoord( 72, 460 );
-+	autoaim.SetNameAndStatus( L( "GameUI_AutoAim" ), NULL );
-+	autoaim.SetCoord( 100, 410 );
++	lookStrafe.SetNameAndStatus( L( "Look strafe" ), NULL );
++	lookStrafe.SetCoord( 100, 360 );
  
 -	lookFilter.SetNameAndStatus( L( "GameUI_MouseFilter" ), L( "GameUI_MouseFilterLabel" ) );
 -	lookFilter.iFlags |= QMF_NOTIFY;
 -	lookFilter.SetCoord( 72, 510 );
-+	rawinput.SetNameAndStatus( L( "GameUI_RawInput" ), NULL );
-+	rawinput.SetCoord( 520, 160 );
++	autoaim.SetNameAndStatus( L( "GameUI_AutoAim" ), NULL );
++	autoaim.SetCoord( 100, 410 );
  
 -	autoaim.SetNameAndStatus( L( "GameUI_AutoAim" ), L( "GameUI_AutoaimLabel" ) );
 -	autoaim.iFlags |= QMF_NOTIFY;
@@ -886,32 +973,65 @@ index 3424ce3..a2748ce 100644
 -	rawinput.SetNameAndStatus( L( "GameUI_RawInput" ), L( "GameUI_RawInputLabel" ) );
 -	rawinput.iFlags |= QMF_NOTIFY;
 -	rawinput.SetCoord( 72, 610 );
++	rawinput.SetNameAndStatus( L( "GameUI_RawInput" ), NULL );
++	rawinput.SetCoord( 520, 160 );
++
 +	crosshair.SetNameAndStatus( L( "Crosshair" ), NULL );
 +	crosshair.SetCoord( 520, 210 );
  
  	sensitivity.szName = L( "GameUI_MouseSensitivity" );
  	sensitivity.Setup( 0.0, 20.0f, 0.1 );
 -	sensitivity.SetCoord( 72, 690 );
--
++	sensitivity.SetRect( 520, 300, 320, 20 );
+ 
 -	inputDev.SetNameAndStatus( L( "Input devices" ), L( "Toggle mouse, touch controls" ) );
--	inputDev.onReleased = UI_InputDevices_Menu;
++	inputDev.SetNameAndStatus( L( "Input devices" ), NULL );
+ 	inputDev.onReleased = UI_InputDevices_Menu;
 -	inputDev.iFlags |= QMF_NOTIFY;
--	if( CL_IsActive() && !EngFuncs::GetCvarFloat( "host_serverstate" ))
--		inputDev.SetGrayed( true );
+ 	if( CL_IsActive() && !EngFuncs::GetCvarFloat( "host_serverstate" ))
+ 		inputDev.SetGrayed( true );
 -	inputDev.SetCoord( 72, 210 );
--
++	inputDev.SetRect( 520, 360, 200, 28 );
++	inputDev.SetCharSize( QM_SMALLFONT );
+ 
 -	AddItem( banner );
 -	AddItem( done );
--	AddItem( inputDev );
-+	sensitivity.SetRect( 520, 300, 320, 20 );
+ 	AddItem( inputDev );
  	AddItem( crosshair );
  	AddItem( invertMouse );
- 	AddItem( mouseLook );
 diff --git a/menus/Audio.cpp b/menus/Audio.cpp
-index 152fb47..90a878c 100644
+index 152fb47..0d01338 100644
 --- a/menus/Audio.cpp
 +++ b/menus/Audio.cpp
-@@ -120,32 +120,32 @@ void CMenuAudio::_Init( void )
+@@ -41,6 +41,7 @@ private:
+ 	void GetConfig();
+ 	void VibrateChanged();
+ 	void SaveAndPopMenu() override;
++	void Cancel();
+ 
+ 	CMenuSlider	soundVolume;
+ 	CMenuSlider	musicVolume;
+@@ -108,6 +109,19 @@ void CMenuAudio::SaveAndPopMenu()
+ 	CMenuFramework::SaveAndPopMenu();
+ }
+ 
++// changes are applied live for preview, so put the old values back
++void CMenuAudio::Cancel()
++{
++	soundVolume.DiscardChanges();
++	musicVolume.DiscardChanges();
++	suitVolume.DiscardChanges();
++	noDSP.DiscardChanges();
++	useAlphaDSP.DiscardChanges();
++	muteFocusLost.DiscardChanges();
++
++	Hide();
++}
++
+ /*
+ =================
+ CMenuAudio::Init
+@@ -120,32 +134,32 @@ void CMenuAudio::_Init( void )
  	soundVolume.szName = L( "GameUI_SoundEffectVolume" );
  	soundVolume.Setup( 0.0, 1.0, 0.05f );
  	soundVolume.onChanged = CMenuEditable::WriteCvarCb;
@@ -950,13 +1070,13 @@ index 152fb47..90a878c 100644
  
  	vibrationEnable.szName = L( "Enable vibration" );
  	vibrationEnable.iMask = (QMF_GRAYED|QMF_INACTIVE);
-@@ -160,15 +160,15 @@ void CMenuAudio::_Init( void )
+@@ -160,15 +174,14 @@ void CMenuAudio::_Init( void )
  	vibration.SetCoord( 700, 560 );
  
  	AddItem( banner );
 -	AddButton( L( "Done" ), nullptr, PC_DONE, VoidCb( &CMenuAudio::SaveAndPopMenu ));
-+	AddButton( "OK", nullptr, PC_OK, VoidCb( &CMenuAudio::SaveAndPopMenu ));
-+	AddButton( "Cancel", nullptr, PC_CANCEL, VoidCb( &CMenuAudio::Hide ));
++	AddButton( L( "GameUI_OK" ), nullptr, PC_OK, VoidCb( &CMenuAudio::SaveAndPopMenu ));
++	AddButton( L( "GameUI_Cancel" ), nullptr, PC_CANCEL, VoidCb( &CMenuAudio::Cancel ));
  	AddItem( soundVolume );
  	AddItem( musicVolume );
  	AddItem( suitVolume );
@@ -965,12 +1085,11 @@ index 152fb47..90a878c 100644
  	AddItem( muteFocusLost );
 -	AddItem( vibrationEnable );
 -	AddItem( vibration );
-+
  }
  
  void CMenuAudio::_VidInit( )
 diff --git a/menus/Controls.cpp b/menus/Controls.cpp
-index afd48c9..2d22ae3 100644
+index afd48c9..5a7978f 100644
 --- a/menus/Controls.cpp
 +++ b/menus/Controls.cpp
 @@ -230,7 +230,7 @@ void CMenuControls::_Init( void )
@@ -982,24 +1101,18 @@ index afd48c9..2d22ae3 100644
  	keysList.SetModel( &keysListModel );
  	keysList.SetupColumn( 0, L( "GameUI_Action" ), 0.50f );
  	keysList.SetupColumn( 1, L( "GameUI_KeyButton" ), 0.25f );
-@@ -244,12 +244,11 @@ void CMenuControls::_Init( void )
- 	msgBox2.Link( this );
+@@ -245,9 +245,8 @@ void CMenuControls::_Init( void )
  
  	AddItem( banner );
--	AddButton( L( "GameUI_UseDefaults" ), nullptr, PC_USE_DEFAULTS, msgBox2.MakeOpenEvent( ));
+ 	AddButton( L( "GameUI_UseDefaults" ), nullptr, PC_USE_DEFAULTS, msgBox2.MakeOpenEvent( ));
 -	AddButton( L( "Adv. Controls" ), nullptr, PC_ADV_CONTROLS, UI_AdvControls_Menu );
 -	AddButton( L( "Touch" ), L( "Change touch settings and buttons" ), PC_TOUCH, UI_Touch_Menu );
 -	AddButton( L( "GameUI_Joystick" ), L( "Change gamepad axis and button settings" ), PC_GAMEPAD, UI_GamePad_Menu );
--	AddButton( L( "GameUI_OK" ), nullptr, PC_OK, VoidCb( &CMenuControls::SaveAndPopMenu ));
--	AddButton( L( "GameUI_Cancel" ), nullptr, PC_CANCEL, VoidCb( &CMenuControls::Cancel ));
-+	AddButton( "Use Defaults", nullptr, PC_USE_DEFAULTS, msgBox2.MakeOpenEvent( ));
-+	AddButton( "Edit key", nullptr, PC_OK, VoidCb( &CMenuControls::EnterGrabMode ));
-+	AddButton( "Clear Key", nullptr, PC_DELETE, VoidCb( &CMenuControls::UnbindEntry ));
-+	AddButton( "OK", nullptr, PC_OK, VoidCb( &CMenuControls::SaveAndPopMenu ));
-+	AddButton( "Cancel", nullptr, PC_CANCEL, VoidCb( &CMenuControls::Cancel ));
++	AddButton( L( "GameUI_SetNewKey" ), nullptr, PC_OK, VoidCb( &CMenuControls::EnterGrabMode ));
++	AddButton( L( "GameUI_ClearKey" ), nullptr, PC_DELETE, VoidCb( &CMenuControls::UnbindEntry ));
+ 	AddButton( L( "GameUI_OK" ), nullptr, PC_OK, VoidCb( &CMenuControls::SaveAndPopMenu ));
+ 	AddButton( L( "GameUI_Cancel" ), nullptr, PC_CANCEL, VoidCb( &CMenuControls::Cancel ));
  	AddItem( keysList );
- }
- 
 diff --git a/menus/CreateGame.cpp b/menus/CreateGame.cpp
 index 237a633..c89f440 100644
 --- a/menus/CreateGame.cpp
@@ -1093,7 +1206,7 @@ index 202e98b..4486787 100644
  	SET_EVENT_MULTI( slowest.onChanged,
  	{
 diff --git a/menus/Main.cpp b/menus/Main.cpp
-index 06f0bab..2b1cf77 100644
+index 06f0bab..2d5a44e 100644
 --- a/menus/Main.cpp
 +++ b/menus/Main.cpp
 @@ -30,6 +30,10 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
@@ -1143,7 +1256,13 @@ index 06f0bab..2b1cf77 100644
  	void QuitDialogCb();
  	void DisconnectCb();
  	void DisconnectDialogCb();
-@@ -74,6 +97,15 @@ private:
+@@ -69,11 +92,22 @@ private:
+ 	CMenuPicButton	configuration;
+ 	CMenuPicButton	saveRestore;
+ 	CMenuPicButton	multiPlayer;
++	CMenuPicButton	lanGame;
+ 	CMenuPicButton	customGame;
+ 	CMenuPicButton	readme;
  	CMenuPicButton	previews;
  	CMenuPicButton	quit;
  
@@ -1155,11 +1274,12 @@ index 06f0bab..2b1cf77 100644
 +	char bgModelLabel[96];
 +	char bgWeaponLabel[96];
 +	bool modelDirty;
++	int menuTop; // first entry of the left menu stack
 +
  	// buttons on top right. Maybe should be drawn if fullscreen == 1?
  	CMenuBitmap	minimizeBtn;
  	CMenuBitmap	quitButton;
-@@ -85,6 +117,114 @@ private:
+@@ -85,6 +119,114 @@ private:
  	bool bCustomGame;
  };
  
@@ -1274,13 +1394,10 @@ index 06f0bab..2b1cf77 100644
  void CMenuMain::QuitDialogCb()
  {
  	if( CL_IsActive() && EngFuncs::GetCvarFloat( "host_serverstate" ) && EngFuncs::GetCvarFloat( "maxplayers" ) == 1.0f )
-@@ -174,8 +314,38 @@ void CMenuMain::_Init( void )
+@@ -174,6 +316,33 @@ void CMenuMain::_Init( void )
  		bCustomGame = true;
  	else bCustomGame = false;
  
-+	EngFuncs::CvarRegister( "ui_bg_map", "de_dust2", FCVAR_ARCHIVE );
-+	EngFuncs::CvarRegister( "ui_bg_model", "gign", FCVAR_ARCHIVE );
-+	EngFuncs::CvarRegister( "ui_bg_weapon", "m4a1", FCVAR_ARCHIVE );
 +	modelDirty = true;
 +
 +	view.backgroundColor = 0x00000000u;
@@ -1309,29 +1426,26 @@ index 06f0bab..2b1cf77 100644
 +	UpdateBgLabels();
 +
  	// console
--	console.SetNameAndStatus( L( "GameUI_Console" ), NULL );
-+	console.SetNameAndStatus( "Console", NULL );
+ 	console.SetNameAndStatus( L( "GameUI_Console" ), NULL );
  	console.iFlags |= QMF_NOTIFY;
- 	console.SetPicture( PC_CONSOLE );
- 	console.SetVisibility( gpGlobals->developer );
-@@ -185,20 +355,20 @@ void CMenuMain::_Init( void )
+@@ -185,20 +354,20 @@ void CMenuMain::_Init( void )
  		EngFuncs::KEY_SetDest( KEY_CONSOLE );
  	});
  
 -	resumeGame.SetNameAndStatus( L( "GameUI_GameMenu_ResumeGame" ), L( "StringsList_188" ) );
-+	resumeGame.SetNameAndStatus( "Resume Game", NULL );
++	resumeGame.SetNameAndStatus( L( "GameUI_GameMenu_ResumeGame" ), NULL );
  	resumeGame.SetPicture( PC_RESUME_GAME );
  	resumeGame.iFlags |= QMF_NOTIFY;
  	resumeGame.onReleased = UI_CloseMenu;
  
 -	disconnect.SetNameAndStatus( L( "GameUI_GameMenu_Disconnect" ), L( "Disconnect from server." ) );
-+	disconnect.SetNameAndStatus( "Disconnect", NULL );
++	disconnect.SetNameAndStatus( L( "GameUI_GameMenu_Disconnect" ), NULL );
  	disconnect.SetPicture( PC_DISCONNECT );
  	disconnect.iFlags |= QMF_NOTIFY;
  	disconnect.onReleased = VoidCb( &CMenuMain::DisconnectDialogCb );
  
 -	newGame.SetNameAndStatus( L( "GameUI_NewGame" ), L( "StringsList_189" ) );
-+	newGame.SetNameAndStatus( "New Game", NULL );
++	newGame.SetNameAndStatus( L( "GameUI_NewGame" ), NULL );
  	newGame.SetPicture( PC_NEW_GAME );
  	newGame.iFlags |= QMF_NOTIFY;
 -	newGame.onReleased = UI_NewGame_Menu;
@@ -1339,19 +1453,24 @@ index 06f0bab..2b1cf77 100644
  
  	hazardCourse.SetNameAndStatus( L( "GameUI_TrainingRoom" ), L( "StringsList_190" ) );
  	hazardCourse.SetPicture( PC_HAZARD_COURSE );
-@@ -206,15 +376,15 @@ void CMenuMain::_Init( void )
+@@ -206,15 +375,20 @@ void CMenuMain::_Init( void )
  	hazardCourse.onReleasedClActive = VoidCb( &CMenuMain::HazardCourseDialogCb );
  	hazardCourse.onReleased = VoidCb( &CMenuMain::HazardCourseCb );
  
 -	multiPlayer.SetNameAndStatus( L( "GameUI_Multiplayer" ), L( "StringsList_198" ) );
-+	multiPlayer.SetNameAndStatus( "Find Servers", NULL );
++	multiPlayer.SetNameAndStatus( L( "GameUI_GameMenu_FindServers" ), NULL );
  	multiPlayer.SetPicture( PC_MULTIPLAYER );
  	multiPlayer.iFlags |= QMF_NOTIFY;
 -	multiPlayer.onReleased = UI_MultiPlayer_Menu;
 +	multiPlayer.onReleased = UI_InternetGames_Menu;
++
++	lanGame.SetNameAndStatus( L( "LAN game" ), NULL );
++	lanGame.SetPicture( PC_LAN_GAME );
++	lanGame.iFlags |= QMF_NOTIFY;
++	lanGame.onReleased = UI_LanGame_Menu;
  
 -	configuration.SetNameAndStatus( L( "GameUI_Options" ), L( "StringsList_193" ) );
-+	configuration.SetNameAndStatus( "Options", NULL );
++	configuration.SetNameAndStatus( L( "GameUI_Options" ), NULL );
  	configuration.SetPicture( PC_CONFIG );
  	configuration.iFlags |= QMF_NOTIFY;
 -	configuration.onReleased = UI_Options_Menu;
@@ -1359,23 +1478,23 @@ index 06f0bab..2b1cf77 100644
  
  	saveRestore.iFlags |= QMF_NOTIFY;
  
-@@ -233,7 +403,7 @@ void CMenuMain::_Init( void )
+@@ -233,7 +407,7 @@ void CMenuMain::_Init( void )
  	previews.iFlags |= QMF_NOTIFY;
  	SET_EVENT( previews.onReleased, EngFuncs::ShellExecute( MenuStrings[ IDS_MEDIA_PREVIEWURL ], NULL, false ) );
  
 -	quit.SetNameAndStatus( L( "GameUI_GameMenu_Quit" ), L( "GameUI_QuitConfirmationText" ) );
-+	quit.SetNameAndStatus( "Quit", NULL );
++	quit.SetNameAndStatus( L( "GameUI_GameMenu_Quit" ), NULL );
  	quit.SetPicture( PC_QUIT );
  	quit.iFlags |= QMF_NOTIFY;
  	quit.onReleased = VoidCb( &CMenuMain::QuitDialogCb );
-@@ -248,8 +418,17 @@ void CMenuMain::_Init( void )
+@@ -248,11 +422,23 @@ void CMenuMain::_Init( void )
  	minimizeBtn.eFocusAnimation = QM_HIGHLIGHTIFFOCUS;
  	minimizeBtn.onReleased.SetCommand( false, "minimize\n" );
  
 -	if ( gMenu.m_gameinfo.gamemode == GAME_MULTIPLAYER_ONLY || gMenu.m_gameinfo.startmap[0] == 0 )
 -		newGame.SetGrayed( true );
 +	{
-+		CMenuPicButton *bar[] = { &multiPlayer, &newGame, &configuration, &resumeGame, &disconnect, &console, &quit };
++		CMenuPicButton *bar[] = { &multiPlayer, &lanGame, &newGame, &configuration, &resumeGame, &disconnect, &console, &quit };
 +		for( CMenuPicButton *b : bar )
 +		{
 +			b->colorBase = 0xFFE6E9EC;
@@ -1387,8 +1506,14 @@ index 06f0bab..2b1cf77 100644
 +	newGame.SetGrayed( false );
  
  	if ( gMenu.m_gameinfo.gamemode == GAME_SINGLEPLAYER_ONLY )
++	{
  		multiPlayer.SetGrayed( true );
-@@ -287,6 +466,10 @@ void CMenuMain::_Init( void )
++		lanGame.SetGrayed( true );
++	}
+ 
+ 	// if ( gMenu.m_gameinfo.gamemode == GAME_MULTIPLAYER_ONLY )
+ 	// {
+@@ -287,6 +473,10 @@ void CMenuMain::_Init( void )
  	dialog.Link( this );
  
  	AddItem( banner );
@@ -1399,7 +1524,15 @@ index 06f0bab..2b1cf77 100644
  	AddItem( console );
  	AddItem( disconnect );
  	AddItem( resumeGame );
-@@ -378,12 +561,48 @@ void CMenuMain::VidInit( bool connected )
+@@ -298,6 +488,7 @@ void CMenuMain::_Init( void )
+ 	AddItem( configuration );
+ 	AddItem( saveRestore );
+ 	AddItem( multiPlayer );
++	AddItem( lanGame );
+ 
+ 	if ( bCustomGame )
+ 		AddItem( customGame );
+@@ -378,12 +569,51 @@ void CMenuMain::VidInit( bool connected )
  	console.SetCoord( hoffset, yoffset );
  	yoffset -= ygap;
  
@@ -1411,6 +1544,7 @@ index 06f0bab..2b1cf77 100644
 +	stackUp( quit );
 +	stackUp( console );
 +	stackUp( configuration );
++	stackUp( lanGame );
 +	stackUp( multiPlayer );
 +	stackUp( newGame );
 +	if( connected )
@@ -1419,6 +1553,7 @@ index 06f0bab..2b1cf77 100644
 +			stackUp( disconnect );
 +		stackUp( resumeGame );
 +	}
++	menuTop = curY + stepY;
 +
 +	minimizeBtn.SetRect( 0, 0, 0, 0 );
 +	quitButton.SetRect( 0, 0, 0, 0 );
@@ -1441,6 +1576,7 @@ index 06f0bab..2b1cf77 100644
 -	// they exist in the original and can be mistakenly clicked
 -	newGame.SetVisibility( false );
 +	multiPlayer.SetVisibility( true );
++	lanGame.SetVisibility( true );
 +	newGame.SetVisibility( true );
 +	configuration.SetVisibility( true );
 +	quit.SetVisibility( true );
@@ -1452,7 +1588,7 @@ index 06f0bab..2b1cf77 100644
  
  	if( connected && single )
  	{
-@@ -404,8 +623,56 @@ void CMenuMain::_VidInit()
+@@ -404,8 +634,70 @@ void CMenuMain::_VidInit()
  	VidInit( CL_IsActive() );
  }
  
@@ -1463,11 +1599,11 @@ index 06f0bab..2b1cf77 100644
 +
 +	// Subtle tactical dark gradient vignette on left menu area so text pops against any map
 +	UI_FillRect( 0, 0, (int)( 340 * sx ), sh, 0x580C0E12 );
-+	UI_FillRect( (int)( ( uiStatic.xOffset + 56 ) * sx ), (int)( ( uiStatic.yOffset + 470 ) * sy ),
-+		(int)( 3 * sx ), (int)( 234 * sy ), 0xFFFF9B14 );
++	UI_FillRect( (int)( ( uiStatic.xOffset + 56 ) * sx ), (int)( ( uiStatic.yOffset + menuTop ) * sy ),
++		(int)( 3 * sx ), (int)( ( 704 - menuTop ) * sy ), 0xFFFF9B14 );
 +
 +	// Counter-Strike title above left menu stack
-+	Point titlePt( (int)( ( uiStatic.xOffset + 72 ) * sx ), (int)( ( uiStatic.yOffset + 432 ) * sy ) );
++	Point titlePt( (int)( ( uiStatic.xOffset + 72 ) * sx ), (int)( ( uiStatic.yOffset + menuTop - 38 ) * sy ) );
 +	Size titleSz( (int)( 300 * sx ), (int)( 28 * sy ) );
 +	UI_DrawString( uiStatic.hBigFont, titlePt, titleSz, "COUNTER-STRIKE", 0xFFFFFFFF, (int)( 22 * sy ), QM_LEFT, ETF_NOSIZELIMIT | ETF_FORCECOL | ETF_SHADOW );
 +
@@ -1489,15 +1625,29 @@ index 06f0bab..2b1cf77 100644
  void CMenuMain::Think()
  {
 +	static bool bgStarted = false;
++	const bool bgEnabled = EngFuncs::GetCvarFloat( "ui_bg_enable" ) != 0.0f;
++
++	bgMapBtn.SetVisibility( bgEnabled && !CL_IsActive( ));
 +
 +	if( CL_IsActive( ))
 +	{
++		bgStarted = false;
++	}
++	else if( !bgEnabled )
++	{
++		// turned off in the options while the background map is running
++		if( bgStarted && EngFuncs::GetCvarFloat( "cl_background" ) != 0.0f )
++			EngFuncs::ClientCmd( false, "disconnect\n" );
 +		bgStarted = false;
 +	}
 +	else if( !bgStarted && EngFuncs::GetCvarFloat( "host_serverstate" ) == 0.0f
 +		&& EngFuncs::GetCvarFloat( "cl_background" ) == 0.0f )
 +	{
 +		bgStarted = true;
++
++		// team/buy menus left open by the last game would be drawn over the background map
++		uiStatic.client.Clean();
++
 +		char cmd[96];
 +		snprintf( cmd, sizeof( cmd ), "map_background %s\n", EngFuncs::GetCvarString( "ui_bg_map" ));
 +		EngFuncs::ClientCmd( false, cmd );
@@ -1646,10 +1796,18 @@ index 616065d..4fd1475 100644
  	if( !hideLogos )
  	{
 diff --git a/menus/ServerBrowser.cpp b/menus/ServerBrowser.cpp
-index f7644af..f0db51d 100644
+index f7644af..b8ab528 100644
 --- a/menus/ServerBrowser.cpp
 +++ b/menus/ServerBrowser.cpp
-@@ -1187,9 +1187,9 @@ void CMenuServerBrowser::_Init( void )
+@@ -29,6 +29,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ #include "SpinControl.h"
+ #include "StringArrayModel.h"
+ #include "DropDown.h"
++#include "PlayerIntroduceDialog.h"
+ 
+ #define ART_BANNER_INET     "gfx/shell/head_inetgames"
+ #define ART_BANNER_LAN      "gfx/shell/head_lan"
+@@ -1187,9 +1188,9 @@ void CMenuServerBrowser::_Init( void )
  	gameList.bFramedHintText = true;
  	gameList.bAllowSorting = true;
  	gameList.onChanged = VoidCb( &CMenuServerBrowser::OnChangeSelectedServer );
@@ -1661,7 +1819,7 @@ index f7644af..f0db51d 100644
  	tabSwitch.AddSwitch( L( "Direct" ));
  	tabSwitch.AddSwitch( "NAT", true ); // intentionally not localized; hidden, NAT support deprecated
  	tabSwitch.AddSwitch( L( "Favorites" ));
-@@ -1358,15 +1358,15 @@ void CMenuServerBrowser::_VidInit()
+@@ -1358,15 +1359,15 @@ void CMenuServerBrowser::_VidInit()
  
  	if( m_bLanOnly )
  	{
@@ -1680,6 +1838,16 @@ index f7644af..f0db51d 100644
  	filterPing.SetCoord( x, y );
  	x += filterPing.size.w + 10;
  	filterEmpty.SetCoord( x, y );
+@@ -1424,6 +1425,9 @@ void CMenuServerBrowser::Show()
+ 
+ 	RealignButtons();
+ 
++	if( !UI::Names::CheckIsNameValid( EngFuncs::GetCvarString( "name" )))
++		UI_PlayerIntroduceDialog_Show( this );
++
+ 	// clear out server table
+ 	staticWaitingPassword = false;
+ 	gameListModel.Flush();
 diff --git a/menus/VideoModes.cpp b/menus/VideoModes.cpp
 index bb96ec8..c6a690f 100644
 --- a/menus/VideoModes.cpp
@@ -1718,10 +1886,62 @@ index bb96ec8..c6a690f 100644
  	SET_EVENT_MULTI( windowMode.onChanged,
  	{
 diff --git a/menus/VideoOptions.cpp b/menus/VideoOptions.cpp
-index 69dd50a..5c6fcb2 100644
+index 69dd50a..28a1d6c 100644
 --- a/menus/VideoOptions.cpp
 +++ b/menus/VideoOptions.cpp
-@@ -166,14 +166,14 @@ void CMenuVidOptions::_Init( void )
+@@ -39,7 +39,9 @@ private:
+ 
+ public:
+ 	CMenuVidOptions() : CMenuFramework( "CMenuVidOptions" ) { }
++	void Show() override;
+ 	void SaveAndPopMenu() override;
++	void Cancel();
+ 	void UpdateConfig();
+ 	void GetConfig();
+ 
+@@ -63,9 +65,11 @@ public:
+ 	CMenuCheckBox	filtering;
+ 	CMenuCheckBox	detailtex;
+ 	CMenuCheckBox	hudscale;
++	CMenuCheckBox	bgMap;
+ 	CMenuYesNoMessageBox	msgBox;
+ 
+ 	HIMAGE		hTestImage;
++	float		oldGamma, oldBrightness;
+ };
+ 
+ /*
+@@ -106,11 +110,29 @@ void CMenuVidOptions::SaveAndPopMenu( void )
+ 	overbright.WriteCvar();
+ 	filtering.WriteCvar();
+ 	hudscale.WriteCvar();
++	bgMap.WriteCvar();
+ 	// gamma and brightness is already written
+ 
+ 	CMenuFramework::SaveAndPopMenu();
+ }
+ 
++void CMenuVidOptions::Show( void )
++{
++	oldGamma = EngFuncs::GetCvarFloat( "gamma" );
++	oldBrightness = EngFuncs::GetCvarFloat( "brightness" );
++
++	CMenuFramework::Show();
++}
++
++// gamma and brightness are applied live for preview, so put the old values back
++void CMenuVidOptions::Cancel( void )
++{
++	EngFuncs::CvarSetValue( "gamma", oldGamma );
++	EngFuncs::CvarSetValue( "brightness", oldBrightness );
++
++	Hide();
++}
++
+ /*
+ =================
+ CMenuVidOptions::Ownerdraw
+@@ -166,14 +188,14 @@ void CMenuVidOptions::_Init( void )
  	banner.SetPicture( ART_BANNER );
  
  	testImage.iFlags = QMF_INACTIVE;
@@ -1739,7 +1959,7 @@ index 69dd50a..5c6fcb2 100644
  	screenSize.Setup( 30, 120, 10 );
  	screenSize.onChanged = CMenuEditable::WriteCvarCb;
  
-@@ -181,47 +181,43 @@ void CMenuVidOptions::_Init( void )
+@@ -181,47 +203,45 @@ void CMenuVidOptions::_Init( void )
  #endif
  
  	gammaIntensity.szName = L( "GameUI_Gamma" );
@@ -1763,8 +1983,7 @@ index 69dd50a..5c6fcb2 100644
 -	done.SetPicture( PC_DONE );
 -	done.onReleased = VoidCb( &CMenuVidOptions::SaveAndPopMenu );
 -	height += 60;
-+
- 
+-
  	detailtex.szName = L( "Detail textures" );
 -	detailtex.SetCoord( 72, height );
 +	detailtex.SetCoord( 100, height );
@@ -1793,19 +2012,39 @@ index 69dd50a..5c6fcb2 100644
  	hudscale.szName = L( "Auto scale HUD" );
 -	hudscale.SetCoord( 72, height );
 +	hudscale.SetCoord( 100, height );
++	height += 50;
++
++	bgMap.szName = L( "Load a map behind the main menu" );
++	bgMap.SetCoord( 100, height );
  	height += 50;
  
  	msgBox.SetMessage( L( "^1WARNING: This is an experimental option and turning it on might break mods!^7\n\nReload the game or reconnect to the server to apply the settings."));
-@@ -271,7 +267,8 @@ void CMenuVidOptions::_Init( void )
+@@ -271,7 +291,8 @@ void CMenuVidOptions::_Init( void )
  	});
  
  	AddItem( banner );
 -	AddItem( done );
-+	AddButton( "OK", nullptr, PC_OK, VoidCb( &CMenuVidOptions::SaveAndPopMenu ) );
-+	AddButton( "Cancel", nullptr, PC_CANCEL, VoidCb( &CMenuVidOptions::Hide ) );
++	AddButton( L( "GameUI_OK" ), nullptr, PC_OK, VoidCb( &CMenuVidOptions::SaveAndPopMenu ) );
++	AddButton( L( "GameUI_Cancel" ), nullptr, PC_CANCEL, VoidCb( &CMenuVidOptions::Cancel ) );
  #if LEGACY_VIEWSIZE
  	AddItem( screenSize );
  #endif
+@@ -283,6 +304,7 @@ void CMenuVidOptions::_Init( void )
+ 	AddItem( overbright );
+ 	AddItem( filtering );
+ 	AddItem( hudscale );
++	AddItem( bgMap );
+ 	AddItem( testImage );
+ 
+ #if LEGACY_VIEWSIZE
+@@ -298,6 +320,7 @@ void CMenuVidOptions::_Init( void )
+ 	overbright.LinkCvar( "gl_overbright" );
+ 	// skip filtering.LinkCvar, different names in ref_gl and ref_soft
+ 	hudscale.LinkCvar( "hud_scale" );
++	bgMap.LinkCvar( "ui_bg_enable" );
+ }
+ 
+ void CMenuVidOptions::_VidInit()
 diff --git a/menus/client/ClientWindow.cpp b/menus/client/ClientWindow.cpp
 index 7d67022..796dc0e 100644
 --- a/menus/client/ClientWindow.cpp

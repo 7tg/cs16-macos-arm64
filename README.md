@@ -91,6 +91,11 @@ What the script does:
 - `xash3d-fwgs-ignore-os-quit-during-match.patch`: Cmd+Q during a match is ignored (use the menu or `quit`).
 - `xash3d-fwgs-steam-silk-voice.patch`: decodes the SILK voice data sent by Steam clients (the engine only handled
   Opus). Bundles the decoder part of Skype's SILK SDK (BSD-style licence, in each source file header).
+- `mainui_cpp-csgo-menu.patch`: restyled menu with tabbed options and a 3D operator preview over a live map. The
+  map can be turned off under **Options → Quality** (`ui_bg_enable`).
+- `xash3d-fwgs-preview-weapon-attach.patch`: lets the engine draw that preview (player model plus weapon) in the menu,
+  where there are no real players.
+- `SDL3-keep-app-icon.patch`: SDL replaced the app icon with the game's 32×32 `game.tga`; the bundle icon stays now.
 
 ## Playing on Steam-only servers
 Xash can't produce Steam auth tickets, so stock HLDS servers reject it ("Steam validation"). The companion server
